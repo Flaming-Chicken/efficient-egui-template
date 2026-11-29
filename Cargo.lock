@@ -1155,7 +1155,7 @@ dependencies = [
 [[package]]
 name = "egui-web-accesskit"
 version = "0.36.4"
-source = "git+https://github.com/Spodeian/egui-web-accesskit?tag=v0.36.4#7d1338507c1f25ff5d249730cb6e0c35c0c4ac24"
+source = "git+https://github.com/Spodeian/egui-web-accesskit?rev=cc291ac8409a1bfe9f177d3a7b4bb6cbf4260795#cc291ac8409a1bfe9f177d3a7b4bb6cbf4260795"
 dependencies = [
  "accesskit_consumer 0.38.0",
  "egui",

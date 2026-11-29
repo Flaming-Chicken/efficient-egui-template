@@ -17,7 +17,8 @@ eframe = { version = "0.36", default-features = false, features = ["default_font
 egui = { version = "0.36", default-features = false, features = ["default_fonts"] }
 # Mirrors egui's AccessKit tree into an HTML/ARIA overlay on the web canvas; its tag tracks
 # egui's minor version (v0.36.x for egui 0.36), so bump the two together.
-egui-web-accesskit = { git = "https://github.com/Spodeian/egui-web-accesskit", tag = "v0.36.4" }
+# The egui-0.36 branch after v0.36.4: dialog focus, password masking, lazy activation, headings.
+egui-web-accesskit = { git = "https://github.com/Spodeian/egui-web-accesskit", rev = "cc291ac8409a1bfe9f177d3a7b4bb6cbf4260795" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0"
 tracing = "0.1"
