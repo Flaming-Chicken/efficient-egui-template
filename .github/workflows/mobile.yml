@@ -31,13 +31,17 @@ jobs:
       - name: Setup Rust with Mobile Targets
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,aarch64-apple-ios-sim
+          targets: aarch64-linux-android,aarch64-apple-ios,aarch64-apple-ios-sim
+          components: clippy
 
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
 
       - name: Check Android Mobile Target
-        run: cargo check -p app --target aarch64-linux-android
+        run: cargo clippy -p app --all-targets --target aarch64-linux-android -- -D warnings
+
+      - name: Check iOS Device Target
+        run: cargo clippy -p app --all-targets --target aarch64-apple-ios -- -D warnings
 
       - name: Check iOS Simulator Target
-        run: cargo check -p app --target aarch64-apple-ios-sim
+        run: cargo clippy -p app --all-targets --target aarch64-apple-ios-sim -- -D warnings

@@ -1075,34 +1075,45 @@ impl eframe::App for TemplateApp {
 }
 
 // {%- if include_mobile %}
-#[cfg(target_os = "android")]
-// The Android/iOS runtime looks this symbol up by name.
-#[allow(unsafe_code)]
-#[unsafe(no_mangle)]
-fn android_main(app: winit::platform::android::activity::AndroidApp) {
-    use eframe::NativeOptions;
-    let mut options = NativeOptions::default();
-    options.android_app = Some(app);
+/// Starts the app on Android or iOS, saving its state as `app.ron` in `data_dir`.
+/// eframe finds no storage folder on mobile by itself, so without one nothing is saved.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn run_mobile(mut options: eframe::NativeOptions, data_dir: Option<std::path::PathBuf>) {
+    spodeian_telemetry::init_default();
+    options.persistence_path = data_dir.map(|dir| dir.join("app.ron"));
+    if options.persistence_path.is_none() {
+        tracing::warn!("No app data folder found; state will not be saved.");
+    }
     if let Err(e) = eframe::run_native(
         "egui Template",
         options,
         Box::new(|cc| Ok(Box::new(TemplateApp::new(cc)))),
     ) {
-        tracing::error!("Failed to run egui application on Android: {e}");
+        tracing::error!("Failed to run the egui app: {e}");
     }
 }
 
+#[cfg(target_os = "android")]
+// The Android runtime looks this symbol up by name.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+fn android_main(app: winit::platform::android::activity::AndroidApp) {
+    let data_dir = app.internal_data_path();
+    let options = eframe::NativeOptions {
+        android_app: Some(app),
+        ..Default::default()
+    };
+    run_mobile(options, data_dir);
+}
+
+/// iOS entry point. Call it from the host app's `main`; it does not return.
 #[cfg(target_os = "ios")]
-// The Android/iOS runtime looks this symbol up by name.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn ios_main() {
-    use eframe::NativeOptions;
-    let options = NativeOptions::default();
-    let _ = eframe::run_native(
-        "egui Template",
-        options,
-        Box::new(|cc| Ok(Box::new(TemplateApp::new(cc)))),
-    );
+    // HOME is the app's sandbox; Library/Application Support is private to the app and backed up.
+    let data_dir =
+        std::env::home_dir().map(|home| home.join("Library").join("Application Support"));
+    run_mobile(eframe::NativeOptions::default(), data_dir);
 }
 // {%- endif %}
