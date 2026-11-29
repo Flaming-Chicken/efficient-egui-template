@@ -1085,7 +1085,7 @@ fn run_mobile(mut options: eframe::NativeOptions, data_dir: Option<std::path::Pa
         tracing::warn!("No app data folder found; state will not be saved.");
     }
     if let Err(e) = eframe::run_native(
-        "egui Template",
+        "{{project-name}}",
         options,
         Box::new(|cc| Ok(Box::new(TemplateApp::new(cc)))),
     ) {

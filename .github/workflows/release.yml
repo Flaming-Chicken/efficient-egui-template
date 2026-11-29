@@ -1,0 +1,385 @@
+name: Release
+
+# Builds every release type this project includes. A `v*` tag (which must match the
+# workspace version) publishes them to a draft GitHub release; a manual run only uploads
+# them as workflow artifacts, which is how to try a release without tagging.
+
+on:
+  push:
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.parts.outputs.version }}
+      desktop: ${{ steps.parts.outputs.desktop }}
+      mobile: ${{ steps.parts.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # cargo-generate leaves out the parts a project did not include, so each release job
+      # runs only when its part is here.
+      - name: Find the version and the release types
+        id: parts
+        run: |
+          version=$(grep -m 1 -E '^version = "' Cargo.toml | cut -d '"' -f 2)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "desktop=$([ -d crates/desktop ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "mobile=$([ -e android/settings.gradle.kts ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "Version $version"
+
+      - name: Check the tag matches the version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          if [ "$GITHUB_REF_NAME" != "v${{ steps.parts.outputs.version }}" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the workspace version ${{ steps.parts.outputs.version }} in Cargo.toml"
+            exit 1
+          fi
+
+  web:
+    name: Web
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Configure Private Git Auth (Optional)
+        env:
+          SPODEIAN_GIT_TOKEN: ${{ secrets.SPODEIAN_CORE_TOKEN || secrets.PRIVATE_READ_ACCESS || secrets.GH_PAT }}
+        run: |
+          if [ -n "$SPODEIAN_GIT_TOKEN" ]; then
+            echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
+            git config --global url."https://x-access-token:${SPODEIAN_GIT_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+
+      - name: Install Rust Stable Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo Dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Cache Trunk Binary
+        id: cache-trunk
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/trunk
+          key: ${{ runner.os }}-trunk-latest
+
+      - name: Install Trunk Asset Bundler
+        if: steps.cache-trunk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cargo/bin
+          wget -qO- https://github.com/trunk-rs/trunk/releases/latest/download/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xzf - -C ~/.cargo/bin
+          chmod +x ~/.cargo/bin/trunk
+
+      - name: Cache wasm-opt Binary (Binaryen)
+        id: cache-wasm-opt
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/wasm-opt
+          key: ${{ runner.os }}-wasm-opt-version_132
+
+      - name: Install Binaryen wasm-opt (v132)
+        if: steps.cache-wasm-opt.outputs.cache-hit != 'true'
+        run: |
+          BINARYEN_VERSION="version_132"
+          mkdir -p ~/.cargo/bin
+          wget -qO- "https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_VERSION}/binaryen-${BINARYEN_VERSION}-x86_64-linux.tar.gz" | tar -xzf -
+          mv "binaryen-${BINARYEN_VERSION}/bin/wasm-opt" ~/.cargo/bin/wasm-opt
+          chmod +x ~/.cargo/bin/wasm-opt
+          rm -rf "binaryen-${BINARYEN_VERSION}"
+
+      - name: Add Cargo Bin to PATH
+        run: echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Build Web Application
+        env:
+          RUSTFLAGS: "-C target-feature=+bulk-memory,+mutable-globals,+nontrapping-fptoint,+sign-ext,+reference-types -C link-arg=-zstack-size=2097152 -C target-cpu=generic"
+        run: |
+          echo "Active wasm-opt version: $(wasm-opt --version)"
+          trunk build --release --public-url "/"
+          for wasm_file in crates/web/dist/*.wasm; do
+            if [ -f "$wasm_file" ]; then
+              echo "Optimizing $wasm_file with wasm-opt"
+              wasm-opt -Oz \
+                --enable-bulk-memory \
+                --enable-mutable-globals \
+                --enable-sign-ext \
+                --enable-nontrapping-float-to-int \
+                --enable-reference-types \
+                --strip-debug \
+                --strip-producers \
+                "$wasm_file" -o "$wasm_file" || true
+            fi
+          done
+
+      - name: Setup Node.js 24 LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+
+      - name: Minify Production Assets (HTML, CSS, JS)
+        run: |
+          echo "=== Minifying Production Distribution Assets in crates/web/dist ==="
+          if [ -d "crates/web/dist" ]; then
+            for js_file in crates/web/dist/*.js; do
+              if [ -f "$js_file" ]; then
+                echo "Minifying JS: $js_file"
+                npx --yes esbuild "$js_file" --minify --allow-overwrite --outfile="$js_file"
+              fi
+            done
+            for css_file in crates/web/dist/*.css; do
+              if [ -f "$css_file" ]; then
+                echo "Minifying CSS: $css_file"
+                npx --yes esbuild "$css_file" --minify --allow-overwrite --outfile="$css_file"
+              fi
+            done
+            if [ -f "crates/web/dist/index.html" ]; then
+              echo "Minifying HTML: crates/web/dist/index.html"
+              npx --yes html-minifier-terser --collapse-whitespace --remove-comments --remove-redundant-attributes --remove-script-type-attributes --remove-style-link-type-attributes --use-short-doctype --minify-css true --minify-js true -o crates/web/dist/index.html crates/web/dist/index.html
+            fi
+          fi
+
+      - name: Package the site
+        run: |
+          out="${{ github.event.repository.name }}-${{ needs.plan.outputs.version }}-web.zip"
+          (cd crates/web/dist && zip -qr "$GITHUB_WORKSPACE/$out" .)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: '*-web.zip'
+          if-no-files-found: error
+
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    needs: plan
+    if: needs.plan.outputs.desktop == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin }
+          - { name: macos-x64, os: macos-latest, target: x86_64-apple-darwin }
+          - { name: linux-x64, os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure Private Git Auth (Optional)
+        env:
+          SPODEIAN_GIT_TOKEN: ${{ secrets.SPODEIAN_CORE_TOKEN || secrets.PRIVATE_READ_ACCESS || secrets.GH_PAT }}
+        run: |
+          if [ -n "$SPODEIAN_GIT_TOKEN" ]; then
+            echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
+            git config --global url."https://x-access-token:${SPODEIAN_GIT_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Install Linux GUI dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+
+      - name: Build
+        run: cargo build --release -p desktop --target ${{ matrix.target }}
+
+      # The binary is named after the repository, not the `desktop` package.
+      - name: Package
+        run: |
+          app="${{ github.event.repository.name }}"
+          out="$app-${{ needs.plan.outputs.version }}-${{ matrix.name }}"
+          ext=""
+          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
+          mkdir -p "package/$out"
+          cp "target/${{ matrix.target }}/release/desktop$ext" "package/$out/$app$ext"
+          cp README.md LICENSE.md "package/$out/" 2>/dev/null || true
+          cd package
+          if [ "$RUNNER_OS" = "Windows" ]; then 7z a -bso0 "../$out.zip" "$out"; else tar -czf "../$out.tar.gz" "$out"; fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.name }}
+          path: '*-${{ matrix.name }}.*'
+          if-no-files-found: error
+
+  android:
+    name: Android
+    needs: plan
+    if: needs.plan.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure Private Git Auth (Optional)
+        env:
+          SPODEIAN_GIT_TOKEN: ${{ secrets.SPODEIAN_CORE_TOKEN || secrets.PRIVATE_READ_ACCESS || secrets.GH_PAT }}
+        run: |
+          if [ -n "$SPODEIAN_GIT_TOKEN" ]; then
+            echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
+            git config --global url."https://x-access-token:${SPODEIAN_GIT_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+
+      # This template repo's own files still hold cargo-generate placeholders. Generated
+      # projects have real values there, so this step changes nothing in them.
+      - name: Fill in template placeholders
+        run: |
+          name="${{ github.event.repository.name }}"
+          for f in android/app/build.gradle.kts android/app/src/main/AndroidManifest.xml; do
+            if [ -f "$f" ]; then
+              perl -pi -e "s/\{\{project-name\}\}/$name/g; s/\{\{crate_name\}\}/${name//-/_}/g" "$f"
+            fi
+          done
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.11.1"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Build the APK
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          bash scripts/build-android.sh assembleRelease
+
+      # Signs with your release key when the ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+      # ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets are set; otherwise the APK is
+      # published unsigned (sign it before installing or uploading it).
+      - name: Package the APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          apk=$(find android/app/build/outputs/apk -name '*release*.apk' | head -n 1)
+          if [ -z "$apk" ]; then echo "::error::no release APK under android/app/build/outputs/apk"; exit 1; fi
+          out="${{ github.event.repository.name }}-${{ needs.plan.outputs.version }}-android"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            "$tools/zipalign" -f -p 4 "$apk" "$RUNNER_TEMP/aligned.apk"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KEYSTORE_PASSWORD \
+              --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD --out "$out.apk" "$RUNNER_TEMP/aligned.apk"
+            rm -f "$RUNNER_TEMP/release.jks"
+          else
+            cp "$apk" "$out-unsigned.apk"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: '*-android*.apk'
+          if-no-files-found: error
+
+  ios:
+    name: iOS (simulator)
+    needs: plan
+    if: needs.plan.outputs.mobile == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure Private Git Auth (Optional)
+        env:
+          SPODEIAN_GIT_TOKEN: ${{ secrets.SPODEIAN_CORE_TOKEN || secrets.PRIVATE_READ_ACCESS || secrets.GH_PAT }}
+        run: |
+          if [ -n "$SPODEIAN_GIT_TOKEN" ]; then
+            echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
+            git config --global url."https://x-access-token:${SPODEIAN_GIT_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+
+      # This template repo's own files still hold cargo-generate placeholders. Generated
+      # projects have real values there, so this step changes nothing in them.
+      - name: Fill in template placeholders
+        run: |
+          name="${{ github.event.repository.name }}"
+          for f in ios/project.yml; do
+            if [ -f "$f" ]; then
+              perl -pi -e "s/\{\{project-name\}\}/$name/g; s/\{\{crate_name\}\}/${name//-/_}/g" "$f"
+            fi
+          done
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      # Device builds need an Apple signing identity, so the release carries a simulator
+      # build; README explains signed device builds.
+      - name: Build the simulator app
+        run: bash scripts/build-ios.sh
+
+      - name: Package
+        run: |
+          out="${{ github.event.repository.name }}-${{ needs.plan.outputs.version }}-ios-simulator.zip"
+          app=$(find target/ios/build -name '*.app' -path '*iphonesimulator*' | head -n 1)
+          if [ -z "$app" ]; then echo "::error::no simulator .app under target/ios/build"; exit 1; fi
+          ditto -c -k --keepParent "$app" "$out"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios
+          path: '*-ios-simulator.zip'
+          if-no-files-found: error
+
+  publish:
+    name: Publish draft release
+    needs: [ plan, web, desktop, android, ios ]
+    # Skipped jobs (release types this project leaves out) do not block publishing.
+    if: always() && startsWith(github.ref, 'refs/tags/') && needs.plan.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes --title "$GITHUB_REF_NAME"

@@ -1,0 +1,38 @@
+# XcodeGen spec for the iOS host app; scripts/build-ios.sh generates App.xcodeproj from it.
+# The app is a Swift main that hands control to crates/app (ios_main), linked as a static library.
+name: App
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  App:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_NAME: App
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.{{project-name}}
+        INFOPLIST_KEY_CFBundleDisplayName: "{{project-name}}"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/App-Bridging-Header.h
+        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.1.0"
+        # Only arm64 Rust libraries are built (Apple Silicon simulators and devices).
+        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+        # Linked by full path: crates/app also builds a dylib, which -lapp would pick instead.
+        # The frameworks are the ones rustc lists for the static library (--print native-static-libs).
+        OTHER_LDFLAGS[sdk=iphonesimulator*]: >-
+          $(PROJECT_DIR)/../target/aarch64-apple-ios-sim/release/libapp.a
+          -framework UIKit -framework Foundation -framework CoreFoundation
+          -framework QuartzCore -framework CoreGraphics -framework Metal -lobjc -liconv
+        OTHER_LDFLAGS[sdk=iphoneos*]: >-
+          $(PROJECT_DIR)/../target/aarch64-apple-ios/release/libapp.a
+          -framework UIKit -framework Foundation -framework CoreFoundation
+          -framework QuartzCore -framework CoreGraphics -framework Metal -lobjc -liconv

@@ -50,7 +50,7 @@ jobs:
           cd "$RUNNER_TEMP/scaffold-check"
           # `! grep` would not fail the step under `bash -e`, so each check exits explicitly.
           fail() { echo "::error::$1"; exit 1; }
-          for path in crates/desktop .github/workflows/mobile.yml scripts/build-android.sh wrangler.toml; do
+          for path in crates/desktop .github/workflows/mobile.yml scripts/build-android.sh android ios wrangler.toml; do
             if [ -e "$path" ]; then fail "all-off scaffold left $path behind"; fi
           done
           if grep -nE 'android|ios' rust-toolchain.toml || grep -nE 'cfg\(target_os = "(android|ios)"\)' crates/app/Cargo.toml; then

@@ -1,40 +1,33 @@
 #!/usr/bin/env pwsh
 <#
 .SYNOPSIS
-    Builds the egui application as an Android shared library (.so) via cargo-ndk.
+    Builds the Android APK: crates/app as libapp.so (cargo-ndk), then the Gradle project in android/.
 .DESCRIPTION
-    Compiles for Android target architectures (arm64-v8a, armeabi-v7a, x86_64)
-    using cargo-ndk and places output libraries in the target directory.
-.PARAMETER OutputDir
-    Destination directory for compiled jniLibs. Defaults to "target/android/jniLibs".
+    Needs the Android SDK and NDK (ANDROID_HOME, ANDROID_NDK_HOME), Java 17 and Gradle 8.9 or later.
+.PARAMETER Task
+    Gradle task: assembleDebug (default; debug-signed) or assembleRelease (unsigned).
 .EXAMPLE
-    ./scripts/build-android.ps1
+    ./scripts/build-android.ps1 assembleRelease
 #>
 param(
-    [string]$OutputDir = "target/android/jniLibs"
+    [string]$Task = "assembleDebug"
 )
 
 $ErrorActionPreference = "Stop"
+Set-Location (Join-Path $PSScriptRoot "..")
 
-Write-Host "============================================================"
-Write-Host " Building egui Template for Android via cargo-ndk"
-Write-Host "============================================================"
-
-# Ensure cargo-ndk is installed
 if (-not (Get-Command cargo-ndk -ErrorAction SilentlyContinue)) {
-    Write-Warning "cargo-ndk is not detected in PATH. Installing via 'cargo install cargo-ndk'..."
-    cargo install cargo-ndk
+    Write-Host "[*] Installing cargo-ndk..."
+    cargo install cargo-ndk --locked
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-# Verify ANDROID_NDK_HOME or NDK_HOME
-if (-not $env:ANDROID_NDK_HOME -and -not $env:NDK_HOME) {
-    Write-Warning "Neither ANDROID_NDK_HOME nor NDK_HOME is set."
-    Write-Warning "Ensure Android NDK is installed and ANDROID_NDK_HOME points to your NDK path (e.g. C:\Users\<User>\AppData\Local\Android\Sdk\ndk\<version>)."
-}
+Write-Host "[*] Building crates/app for Android (arm64-v8a, armeabi-v7a, x86_64)..."
+cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o android/app/src/main/jniLibs build --package app --release
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
-
-Write-Host "[*] Compiling crates/app for Android architectures..."
-cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o $OutputDir build --package app --release
-
-Write-Host "[+] Android build complete! Libraries emitted to: $OutputDir"
+$version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+Write-Host "[*] Packaging the APK with Gradle ($Task, version $version)..."
+gradle -p android $Task "-PappVersion=$version"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Write-Host "[+] Android build complete: android/app/build/outputs/apk/"

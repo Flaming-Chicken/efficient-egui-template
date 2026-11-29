@@ -23,8 +23,9 @@ fn main() -> eframe::Result<()> {
         ..Default::default()
     };
 
+    // The app name picks the folder eframe saves state in, so each generated app gets its own.
     eframe::run_native(
-        "Serverless & Desktop egui Template",
+        "{{project-name}}",
         options,
         Box::new(|cc| Ok(Box::new(TemplateApp::new(cc)))),
     )

@@ -55,6 +55,8 @@ ignore = ["wrangler.toml", "crates/web/_headers", "deploy.sh"]
 [conditional.'!include_mobile']
 ignore = [
     ".github/workflows/mobile.yml",
+    "android",
+    "ios",
     "scripts/build-android.sh",
     "scripts/build-android.ps1",
     "scripts/build-ios.sh",

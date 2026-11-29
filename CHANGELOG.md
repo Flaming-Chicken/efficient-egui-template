@@ -8,12 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `release.yml`: a `v*` tag matching the workspace version builds every release type the project includes and attaches them to a draft GitHub release (a manual run uploads them as workflow artifacts only). Web: the site as a zip. Desktop: binaries named after the repository for Windows, macOS (arm64, x64) and Linux. Android: an APK, signed when the `ANDROID_KEYSTORE_*` secrets are set. iOS: a simulator build. A plan job skips the parts a project left out, and one publish job creates the release so parallel jobs never race.
+- Installable mobile apps: `android/` is a Gradle project whose `NativeActivity` loads `libapp.so` (no Java or Kotlin code), and `ios/project.yml` is an XcodeGen spec for a Swift app that calls `ios_main`. `scripts/build-android.*` take a Gradle task (`assembleDebug` by default) and `scripts/build-ios.*` build a simulator app, or a signed device build with `--device` and `DEVELOPMENT_TEAM`. Before, the scripts produced only a bare library. Both folders are dropped with `include_mobile=false`.
 - Screen reader support on the web: `crates/web` registers `egui-web-accesskit` (tag `v0.36.4`, matching egui 0.36), which mirrors egui's AccessKit tree into an HTML/ARIA overlay on the canvas so screen readers can read and operate the widgets. It is part of the `accesskit` feature; desktop keeps eframe's built-in AccessKit adapters.
 
 ### Changed
 - `include_mobile_entrypoints` is now `include_mobile`, matching `efficient-leptos-template`. No now also drops the `android_main`/`ios_main` entry points, the Android/iOS dependencies and toolchain targets, and the mobile CI check, which moved from `ci.yml` to its own `mobile.yml`. Before, it only dropped the build scripts.
 
 ### Fixed
+- Every generated app saved its desktop state in the same folder, because eframe's app name was the template's ("Serverless & Desktop egui Template"). The app name is now the project name.
+- This repo's Cloudflare deploy has failed since 2026-11-28: wrangler rejected the unrendered `name = "{{project-name}}"` before reading `--name`. The deploy step now fills in the name first, and it no longer requires the repository owner to be Spodeian, so generated projects with Cloudflare secrets deploy too.
 - Android and iOS builds never saved the app state: eframe has no storage folder on mobile. The entry points now point it at the app's data folder (`internal_data_path` on Android, `Library/Application Support` in the iOS sandbox), start telemetry like the desktop runner, and log a failed start on iOS as on Android.
 - `mobile.yml` runs clippy with warnings denied (it ran `cargo check`, which hid a missing-docs warning on `ios_main`) and also checks the iOS device target, not only the simulator.
 - The Cloudflare deploy step in `static.yml` is skipped when the project has no `wrangler.toml` (generated with `include_cloudflare_pages=false`), instead of failing.

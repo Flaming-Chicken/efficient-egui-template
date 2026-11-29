@@ -29,7 +29,7 @@ Available `cargo-generate.toml` template flags (all default to `true`):
 - `include_desktop`: Native desktop runner crate (`crates/desktop`)
 - `include_pwa`: Progressive Web App manifest (`manifest.json`), service worker (`sw.js`), and offline registration
 - `include_cloudflare_pages`: Cloudflare Pages security headers (`_headers`) and routing configuration
-- `include_mobile`: Android/iOS support: the `android_main`/`ios_main` entry points in `crates/app`, the `scripts/build-android.*` and `scripts/build-ios.*` scripts, the mobile toolchain targets and the `mobile.yml` CI check
+- `include_mobile`: Android/iOS support: the `android_main`/`ios_main` entry points in `crates/app`, the `android/` Gradle and `ios/` XcodeGen host projects, the `scripts/build-android.*` and `scripts/build-ios.*` scripts, the mobile toolchain targets and the `mobile.yml` CI check
 
 > **License notice:** Generated projects inherit the template's PolyForm Noncommercial 1.0.0 (`LICENSE`) terms unless a separate commercial license is granted.
 
@@ -191,6 +191,29 @@ cargo build -p desktop --release
 ```
 The compiled release executable will be located in `target/release/`.
 
+### Mobile (Android and iOS)
+```bash
+bash scripts/build-android.sh              # debug APK; needs the Android SDK + NDK, Java 17, Gradle 8.9+
+bash scripts/build-android.sh assembleRelease   # unsigned release APK
+bash scripts/build-ios.sh                  # simulator app; needs macOS, Xcode and XcodeGen
+DEVELOPMENT_TEAM=ABCDE12345 bash scripts/build-ios.sh --device   # signed iPhone build
+```
+`android/` is a Gradle project whose `NativeActivity` loads `crates/app` (`android_main`) as `libapp.so`; open it in Android Studio after the first script run. `ios/project.yml` is an XcodeGen spec for a Swift app that calls `ios_main`; the script generates `ios/App.xcodeproj` from it. App state is saved in each platform's app data folder.
+
+### Releases (`.github/workflows/release.yml`)
+Push a tag matching the workspace version in `Cargo.toml` (for example `git tag v0.2.3 && git push origin v0.2.3`). The workflow builds every release type the project includes and attaches them to a **draft** GitHub release for you to review and publish:
+
+| Release type | Artifact |
+|---|---|
+| Desktop | Windows x64 `.zip`, macOS arm64 and x64 `.tar.gz`, Linux x64 `.tar.gz`, each holding a binary named after the repository |
+| Web | the built site as `<name>-<version>-web.zip` |
+| Android | APK (`-unsigned.apk` without signing secrets) |
+| iOS | simulator `.app` as `-ios-simulator.zip` |
+
+Run the workflow by hand (**Actions → Release → Run workflow**) to build everything as workflow artifacts without tagging. A tag that does not match the version fails before anything is built.
+
+**Signing.** Android APKs are signed when the `ANDROID_KEYSTORE_BASE64` (a base64-encoded keystore), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets are set, and published as `-unsigned.apk` otherwise. Desktop builds are unsigned, so Windows SmartScreen and macOS Gatekeeper warn on first launch. iOS releases carry a simulator build; signed device builds need an Apple developer team (`DEVELOPMENT_TEAM`) and are built locally (see Mobile).
+
 ---
 
 ## 🧩 Customizing for Your App
@@ -210,7 +233,7 @@ The compiled release executable will be located in `target/release/`.
 
 ## ⚖️ Spodeian Template Family & Starter Comparison
 
-### Choosing Across the Three Spodeian Templates
+### Choosing a Spodeian Template
 
 | Template | Best For | Architecture | Compute, GPU & Native Target |
 |---|---|---|---|
