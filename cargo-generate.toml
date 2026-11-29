@@ -38,9 +38,9 @@ type = "bool"
 prompt = "Include Cloudflare Pages deployment configuration (wrangler.toml, _headers, deploy.sh)?"
 default = true
 
-[placeholders.include_mobile_entrypoints]
+[placeholders.include_mobile]
 type = "bool"
-prompt = "Include Android/iOS mobile build scripts (scripts/build-android.*, scripts/build-ios.*)?"
+prompt = "Include Android/iOS mobile support (entry points, build scripts, toolchain targets, CI check)?"
 default = true
 
 [conditional.'!include_desktop']
@@ -52,8 +52,9 @@ ignore = ["crates/web/sw.js", "crates/web/manifest.json"]
 [conditional.'!include_cloudflare_pages']
 ignore = ["wrangler.toml", "crates/web/_headers", "deploy.sh"]
 
-[conditional.'!include_mobile_entrypoints']
+[conditional.'!include_mobile']
 ignore = [
+    ".github/workflows/mobile.yml",
     "scripts/build-android.sh",
     "scripts/build-android.ps1",
     "scripts/build-ios.sh",

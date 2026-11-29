@@ -40,12 +40,14 @@ js-sys = { workspace = true }
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
 eframe = { workspace = true, features = ["x11", "wayland"] }
 
+# {% if include_mobile %}
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { workspace = true, features = ["android-native-activity"] }
 android-activity = { workspace = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 winit = { workspace = true }
+# {% endif %}
 
 [features]
 default = ["accesskit", "persistence", "wgpu"]

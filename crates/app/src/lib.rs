@@ -1074,6 +1074,7 @@ impl eframe::App for TemplateApp {
     }
 }
 
+// {%- if include_mobile %}
 #[cfg(target_os = "android")]
 // The Android/iOS runtime looks this symbol up by name.
 #[allow(unsafe_code)]
@@ -1104,3 +1105,4 @@ pub extern "C" fn ios_main() {
         Box::new(|cc| Ok(Box::new(TemplateApp::new(cc)))),
     );
 }
+// {%- endif %}

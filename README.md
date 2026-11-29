@@ -29,7 +29,7 @@ Available `cargo-generate.toml` template flags (all default to `true`):
 - `include_desktop`: Native desktop runner crate (`crates/desktop`)
 - `include_pwa`: Progressive Web App manifest (`manifest.json`), service worker (`sw.js`), and offline registration
 - `include_cloudflare_pages`: Cloudflare Pages security headers (`_headers`) and routing configuration
-- `include_mobile_entrypoints`: Android (`mobile-android`) and iOS (`mobile-ios`) FFI / library scaffolds
+- `include_mobile`: Android/iOS support: the `android_main`/`ios_main` entry points in `crates/app`, the `scripts/build-android.*` and `scripts/build-ios.*` scripts, the mobile toolchain targets and the `mobile.yml` CI check
 
 > **License notice:** Generated projects inherit the template's PolyForm Noncommercial 1.0.0 (`LICENSE`) terms unless a separate commercial license is granted.
 
@@ -216,7 +216,7 @@ The compiled release executable will be located in `target/release/`.
 |---|---|---|---|
 | **`efficient-egui-template`** *(this repo)* | Custom 2D/3D viewports, CAD/science/audio GUIs, single-binary apps | 4 crates (`shared`, `app`, `desktop`, `web`) + `spodeian-ui` | `wgpu` (default) / `glow`, native `winit` + `mimalloc`, `spodeian-parallel` (Rayon/WASM), WGSL shader ready |
 | **`efficient-leptos-template`** | Hybrid websites + native desktop/mobile apps sharing one DOM UI | 5 crates (`shared`, `app`, `web`, `ssg`, `desktop`) | Static SSR + WASM `hydrate` + Tauri v2 `csr` + native Rayon IPC commands + WGSL shader ready |
-| **`efficient-leptos-template`**, edge mode (`include_tauri_desktop=false`) | Pure zero-backend edge websites, SEO content, PWAs | 4 crates (`shared`, `app`, `web`, `ssg`) — zero desktop deps | Static SSR + WASM `hydrate` only, JSON-LD, `sitemap.xml`, Rayon SSR / SIMD128 WASM |
+| **`efficient-leptos-template`**, edge mode (`include_desktop=false`) | Pure zero-backend edge websites, SEO content, PWAs | 4 crates (`shared`, `app`, `web`, `ssg`) — zero desktop deps | Static SSR + WASM `hydrate` only, JSON-LD, `sitemap.xml`, Rayon SSR / SIMD128 WASM |
 
 ### vs. Generic `eframe` Starters
 
