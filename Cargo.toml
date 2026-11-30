@@ -4,7 +4,7 @@ members = ["crates/*"]
 
 # Shared metadata for all workspace packages
 [workspace.package]
-version = "0.2.2"
+version = "0.3.0"
 authors = ["Liam <spodeian@proton.me>"]
 edition = "2024"
 license = "PolyForm-Noncommercial-1.0.0"

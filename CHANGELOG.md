@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+The cargo-generate options are renamed (`include_desktop`, `include_mobile`); pass the new names with `-d`.
+
 ### Added
 - spodeian-core v3.5.0: on Android, logs now reach logcat and on iOS the system log (os_log); before, mobile logs went to stdout, which Android discards. `spodeian_ui::UndoStack` now comes from `spodeian-persist` through a re-export, with no code change here.
 - Screen reader support picks up the egui-web-accesskit work after v0.36.4 on its `egui-0.36` branch (pinned by commit): focus moves into dialogs and back, password fields are masked, Tab is trapped in modals, and lazy activation is available. The template keeps registering one `WebAccessKitPlugin` in `crates/web`.
