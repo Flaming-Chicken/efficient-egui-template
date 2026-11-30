@@ -44,13 +44,13 @@ wasm-bindgen-test = "0.3"
 winit = { version = "0.30", default-features = false }
 android-activity = { version = "0.6", default-features = false, features = ["native-activity"] }
 # {% endif %}
-spodeian-parallel = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.4.0", version = "^1.0.0" }
-spodeian-tokens = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.4.0" }
-spodeian-telemetry = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.4.0" }
-spodeian-export = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.4.0" }
-spodeian-web-utils = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.4.0" }
-spodeian-ui = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.4.0" }
-spodeian-persist = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.4.0" }
+spodeian-parallel = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0", version = "^1.0.0" }
+spodeian-tokens = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0" }
+spodeian-telemetry = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0" }
+spodeian-export = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0" }
+spodeian-web-utils = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0" }
+spodeian-ui = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0" }
+spodeian-persist = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0" }
 
 # Lint policy shared by every crate (`[lints] workspace = true`).
 [workspace.lints.rust]
