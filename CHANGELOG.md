@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+The cargo-generate options are renamed (`include_desktop`, `include_mobile`); pass the new names with `-d`.
+
 ### Added
+- spodeian-core v3.5.0: on Android, logs now reach logcat and on iOS the system log (os_log); before, mobile logs went to stdout, which Android discards. `spodeian_ui::UndoStack` now comes from `spodeian-persist` through a re-export, with no code change here.
 - Screen reader support picks up the egui-web-accesskit work after v0.36.4 on its `egui-0.36` branch (pinned by commit): focus moves into dialogs and back, password fields are masked, Tab is trapped in modals, and lazy activation is available. The template keeps registering one `WebAccessKitPlugin` in `crates/web`.
 - `release.yml`: a `v*` tag matching the workspace version builds every release type the project includes and attaches them to a draft GitHub release (a manual run uploads them as workflow artifacts only). Web: the site as a zip. Desktop: binaries named after the repository for Windows, macOS (arm64, x64) and Linux. Android: an APK, signed when the `ANDROID_KEYSTORE_*` secrets are set. iOS: a simulator build. A plan job skips the parts a project left out, and one publish job creates the release so parallel jobs never race.
 - Installable mobile apps: `android/` is a Gradle project whose `NativeActivity` loads `libapp.so` (no Java or Kotlin code), and `ios/project.yml` is an XcodeGen spec for a Swift app that calls `ios_main`. `scripts/build-android.*` take a Gradle task (`assembleDebug` by default) and `scripts/build-ios.*` build a simulator app, or a signed device build with `--device` and `DEVELOPMENT_TEAM`. Before, the scripts produced only a bare library. Both folders are dropped with `include_mobile=false`.

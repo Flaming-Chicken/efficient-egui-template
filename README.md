@@ -201,7 +201,7 @@ DEVELOPMENT_TEAM=ABCDE12345 bash scripts/build-ios.sh --device   # signed iPhone
 `android/` is a Gradle project whose `NativeActivity` loads `crates/app` (`android_main`) as `libapp.so`; open it in Android Studio after the first script run. `ios/project.yml` is an XcodeGen spec for a Swift app that calls `ios_main`; the script generates `ios/App.xcodeproj` from it. App state is saved in each platform's app data folder.
 
 ### Releases (`.github/workflows/release.yml`)
-Push a tag matching the workspace version in `Cargo.toml` (for example `git tag v0.2.3 && git push origin v0.2.3`). The workflow builds every release type the project includes and attaches them to a **draft** GitHub release for you to review and publish:
+Push a tag matching the workspace version in `Cargo.toml` (for example `git tag v0.3.0 && git push origin v0.3.0`). The workflow builds every release type the project includes and attaches them to a **draft** GitHub release for you to review and publish:
 
 | Release type | Artifact |
 |---|---|
