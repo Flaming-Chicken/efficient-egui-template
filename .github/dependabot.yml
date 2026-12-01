@@ -27,3 +27,13 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+
+  # End-to-end test tooling (Playwright, axe, wrangler). Grouped: they are only test tools.
+  - package-ecosystem: "npm"
+    directory: "/e2e"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+    groups:
+      e2e:
+        patterns: ["*"]

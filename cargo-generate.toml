@@ -6,6 +6,10 @@ ignore = [
     "dist",
     "crates/web/dist",
     ".wrangler",
+    "crates/api/build",
+    "e2e/node_modules",
+    "e2e/test-results",
+    "e2e/playwright-report",
     "node_modules",
     "Cargo.lock",
     "CHANGELOG.md",
@@ -43,6 +47,12 @@ type = "bool"
 prompt = "Include Android/iOS mobile support (entry points, build scripts, toolchain targets, CI check)?"
 default = true
 
+# The API runs as the Cloudflare Worker, so it is only asked when that configuration is kept.
+[conditional.'include_cloudflare_pages'.placeholders.include_api]
+type = "bool"
+prompt = "Include the JSON API (crates/api: axum on the Cloudflare Worker, served under /api/*)?"
+default = true
+
 [conditional.'!include_desktop']
 ignore = ["crates/desktop"]
 
@@ -62,3 +72,7 @@ ignore = [
     "scripts/build-ios.sh",
     "scripts/build-ios.ps1",
 ]
+
+# include_api is undefined when include_cloudflare_pages is false; `||` stops before reading it.
+[conditional.'!include_cloudflare_pages || !include_api']
+ignore = ["crates/api"]

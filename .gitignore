@@ -47,3 +47,9 @@ desktop.ini
 *.njsproj
 *.sln
 *.swp
+
+# API Worker build output and end-to-end tests
+/crates/api/build
+/e2e/node_modules
+/e2e/test-results
+/e2e/playwright-report

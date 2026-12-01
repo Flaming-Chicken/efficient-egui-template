@@ -4,7 +4,7 @@ members = ["crates/*"]
 
 # Shared metadata for all workspace packages
 [workspace.package]
-version = "0.3.0"
+version = "0.4.0"
 authors = ["Liam <spodeian@proton.me>"]
 edition = "2024"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -39,18 +39,25 @@ base64 = "0.22"
 ron = "0.12"
 criterion = "0.5"
 proptest = "1"
+
+# API Worker (crates/api). No default features: Tokio and hyper do not run on Workers.
+axum = { version = "0.8", default-features = false, features = ["json"] }
+worker = { version = "0.9", features = ["http", "axum"] }
+tower-service = "0.3"
+tower = { version = "0.5", features = ["util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 wasm-bindgen-test = "0.3"
 # {% if include_mobile %}
 winit = { version = "0.30", default-features = false }
 android-activity = { version = "0.6", default-features = false, features = ["native-activity"] }
 # {% endif %}
-spodeian-parallel = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0", version = "^1.0.0" }
-spodeian-tokens = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0" }
-spodeian-telemetry = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0" }
-spodeian-export = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0" }
-spodeian-web-utils = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0" }
-spodeian-ui = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0" }
-spodeian-persist = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.0" }
+spodeian-parallel = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.1", version = "^1.0.0" }
+spodeian-tokens = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.1" }
+spodeian-telemetry = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.1" }
+spodeian-export = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.1" }
+spodeian-web-utils = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.1" }
+spodeian-ui = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.1" }
+spodeian-persist = { git = "https://github.com/Spodeian/spodeian-core", tag = "v3.5.1" }
 
 # Lint policy shared by every crate (`[lints] workspace = true`).
 [workspace.lints.rust]

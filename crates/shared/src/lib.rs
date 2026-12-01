@@ -1,6 +1,7 @@
 //! Core shared domain models, serialization, state management, and export logic.
 #![warn(missing_docs)]
 
+pub mod api;
 pub mod export;
 pub mod models;
 pub mod telemetry;

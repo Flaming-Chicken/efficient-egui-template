@@ -1,0 +1,32 @@
+[package]
+name = "api"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "JSON API served by the Cloudflare Worker next to the static site"
+publish = false
+
+[lib]
+# cdylib for the Worker bundle (worker-build), rlib for native tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+shared = { workspace = true }
+axum = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# The Worker runtime only exists on wasm32; everything else builds and tests natively.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+worker = { workspace = true }
+tower-service = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+tower = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

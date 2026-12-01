@@ -273,7 +273,18 @@ pub fn render_item_list(app: &mut TemplateApp, ui: &mut egui::Ui, constraints: &
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let mut checked = item.completed;
-                            if ui.checkbox(&mut checked, "").clicked() {
+                            let toggle = ui.checkbox(&mut checked, "");
+                            // No visible label (the title sits next to it), so name it for
+                            // screen readers, which otherwise announce an unnamed checkbox.
+                            toggle.widget_info(|| {
+                                egui::WidgetInfo::selected(
+                                    egui::WidgetType::Checkbox,
+                                    true,
+                                    checked,
+                                    format!("Toggle completion for {}", item.title),
+                                )
+                            });
+                            if toggle.clicked() {
                                 item_ids_to_toggle.push(item.id.clone());
                             }
 
