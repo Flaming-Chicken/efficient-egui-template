@@ -74,19 +74,12 @@ jobs:
       - name: Cache Cargo Dependencies
         uses: Swatinem/rust-cache@v2
 
-      - name: Cache Trunk Binary
-        id: cache-trunk
-        uses: actions/cache@v6
+      # install-action downloads a checksummed release with retries; piping wget into tar
+      # failed on an empty download and gave no retry.
+      - name: Install Trunk
+        uses: taiki-e/install-action@v2
         with:
-          path: ~/.cargo/bin/trunk
-          key: ${{ runner.os }}-trunk-latest
-
-      - name: Install Trunk Asset Bundler
-        if: steps.cache-trunk.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p ~/.cargo/bin
-          wget -qO- https://github.com/trunk-rs/trunk/releases/latest/download/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xzf - -C ~/.cargo/bin
-          chmod +x ~/.cargo/bin/trunk
+          tool: trunk
 
       - name: Cache wasm-opt Binary (Binaryen)
         id: cache-wasm-opt

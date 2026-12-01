@@ -303,10 +303,12 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+      # install-action downloads a checksummed release with retries; piping wget into tar
+      # failed on an empty download and gave no retry.
       - name: Install Trunk
-        run: |
-          mkdir -p ~/.cargo/bin
-          wget -qO- https://github.com/trunk-rs/trunk/releases/latest/download/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xzf - -C ~/.cargo/bin
+        uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
       - name: Build the web release
         run: trunk build --release --public-url "/"
       - uses: actions/setup-node@v6
