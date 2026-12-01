@@ -29,6 +29,7 @@ Available `cargo-generate.toml` template flags (all default to `true`):
 - `include_desktop`: Native desktop runner crate (`crates/desktop`)
 - `include_pwa`: Progressive Web App manifest (`manifest.json`), service worker (`sw.js`), and offline registration
 - `include_cloudflare_pages`: Cloudflare Pages security headers (`_headers`) and routing configuration
+- `include_api` (asked when `include_cloudflare_pages` is on): `crates/api`, a JSON API served by the same Cloudflare Worker under `/api/*`
 - `include_mobile`: Android/iOS support: the `android_main`/`ios_main` entry points in `crates/app`, the `android/` Gradle and `ios/` XcodeGen host projects, the `scripts/build-android.*` and `scripts/build-ios.*` scripts, the mobile toolchain targets and the `mobile.yml` CI check
 
 > **License notice:** Generated projects inherit the template's PolyForm Noncommercial 1.0.0 (`LICENSE`) terms unless a separate commercial license is granted.
@@ -47,7 +48,7 @@ Available `cargo-generate.toml` template flags (all default to `true`):
 
 ## 🏛️ Architectural Structure
 
-The workspace is organized into four decoupled, single-responsibility crates:
+The workspace is organized into four decoupled, single-responsibility crates, plus the optional `crates/api`:
 
 ```mermaid
 graph TD
@@ -55,6 +56,8 @@ graph TD
     App["crates/app<br/>(egui UI Components, Responsive Layout, Views, Theme, Storage)"]
     Desktop["crates/desktop<br/>(Native Desktop Executable via eframe / Winit) + mimalloc"]
     Web["crates/web<br/>(Static WebAssembly Entrypoint, PWA Service Worker, Trunk Assets)"]
+    Api["crates/api (optional)<br/>(JSON API on the Cloudflare Worker, /api/*)"]
+    Api --> Shared
 
     App --> Shared
     Desktop --> App
@@ -66,6 +69,7 @@ graph TD
 - **[`crates/shared`](crates/shared)**: Core domain models, business logic, configuration (`ThemeMode`, `AppConfig`, `AppPage`, `AppState`), and interchange serialization (JSON, CSV, and compressed BSON import/export).
 - **[`crates/app`](crates/app)**: Modular UI view controller and layout layer powered by `egui` & `eframe`. Contains responsive design helpers (`ScreenConstraints`), the light/dark theme engine, view components (`navbar`, `item_list`, `about`, `modals`), and persistent multi-tiered state management.
 - **[`crates/desktop`](crates/desktop)**: Native runner configured with `tracing` logging and native window viewport settings.
+- **[`crates/api`](crates/api)** (optional): a JSON API (`axum` on Cloudflare Workers via `workers-rs`). The Worker serves `crates/web/dist` as static files and runs Rust only for `/api/*`, so the app stays a static, offline-capable bundle while the API shares its origin with no CORS. Request and response types live in `shared::api`, so client and server cannot drift. Endpoints: `GET /api/health` and `POST /api/items/summary`; errors are RFC 9457 `application/problem+json`.
 - **[`crates/web`](crates/web)**: WebAssembly client entrypoint with `wasm-bindgen`, WebRunner initialization, local PWA assets (`icon-192.png`, `icon-512.png`, `manifest.json`), Service Worker, and edge headers.
 
 ---
@@ -123,6 +127,12 @@ trunk serve
 ```
 Open [http://localhost:8080](http://localhost:8080) in your browser. Live reloading is automatically enabled.
 
+To run the release build and the API together, as deployed:
+```bash
+trunk build --release --public-url /
+npx wrangler dev        # app + /api/* on http://localhost:8787
+```
+
 ### 2. Run Native Desktop App
 ```bash
 cargo run -p desktop
@@ -142,7 +152,13 @@ cargo nextest run --workspace
 cargo test -p web --test wasm_tests --target wasm32-unknown-unknown
 ```
 
-### 5. Run Static Analysis & Linter
+### 5. Run End-to-End Tests (Playwright)
+```bash
+cd e2e && npm ci && npx playwright install chromium && npx playwright test
+```
+Needs the release build in `crates/web/dist`. [TESTING.md](TESTING.md) describes each test layer and what belongs in it.
+
+### 6. Run Static Analysis & Linter
 ```bash
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 ```
@@ -228,6 +244,7 @@ Run the workflow by hand (**Actions → Release → Run workflow**) to build eve
    - [`components/modals.rs`](crates/app/src/components/modals.rs): Dialogs, multi-format import/export dialogs, and storage panels.
    - [`components/telemetry_viewer.rs`](crates/app/src/components/telemetry_viewer.rs): Telemetry KPIs and embedded `LogConsoleWidget`.
 4. **Update PWA & SEO Tags**: Customize `title`, meta description, OpenGraph tags, and icons in [`crates/web/index.html`](crates/web/index.html) and [`crates/web/manifest.json`](crates/web/manifest.json).
+5. **Add API endpoints** (projects with `crates/api`): put the request and response types in [`crates/shared/src/api.rs`](crates/shared/src/api.rs), so the client and the server share them; add the handler and its route in [`crates/api/src/lib.rs`](crates/api/src/lib.rs), returning `ApiError` for failures so every error is an RFC 9457 problem; then add its cases to [`crates/api/tests/api_tests.rs`](crates/api/tests/api_tests.rs). Storage (KV, D1, R2) is a binding in `wrangler.toml`, read from `env` in `crates/api/src/worker.rs` and passed to the router as state, so the routes stay testable without Cloudflare.
 
 ---
 
@@ -268,16 +285,7 @@ When rebasing an existing project onto `0.2.0` (see [`CHANGELOG.md`](./CHANGELOG
 
 ## 🧪 Testing & Quality Assurance
 
-Verified host test baseline (`cargo test --workspace`): **34 passed, 0 failed** (`app`: 14 including 3 `proptest` suites, `shared`: 18 including 4 `proptest` suites + `spodeian-parallel`/WGSL parity, `desktop`: 1, `web`: 1 host smoke test; `wasm_tests.rs` targets `wasm32` browsers; `cargo run -p shared --example state_interchange_and_report`, `cargo check -p shared --benches`, `RUSTDOCFLAGS="-D warnings" cargo doc`, and native + `wasm32` `clippy -D warnings` verified).
-
-| Test Suite | Location | Verified Host Tests | Purpose |
-|---|---|---|---|
-| **App Tests** | `crates/app/tests/app_tests.rs` | 14 passed | UI initialization, command palette & undo/redo `proptest` invariants, Zen Mode & shared-link hash restore, dropped file import, SVG/HTML/share exports, shortcut conflict detection, panic recovery |
-| **Shared Model Tests** | `crates/shared/tests/shared_tests.rs` | 18 passed | Collection logic, Analytics routing, `spodeian-parallel` sweeps & WGSL parity, SVG/HTML/shareable `#state=` exports, JSON/CSV/BSON roundtrips, `schema_version` migration, `proptest` invariants |
-| **Desktop Smoke** | `crates/desktop/tests/smoke_tests.rs` | 1 passed | Desktop native options and viewport validation |
-| **Web Smoke** | `crates/web/tests/smoke_tests.rs` | 1 passed | WebRunner app construction and wasm compatibility |
-| **WASM Browser Tests** | `crates/web/tests/wasm_tests.rs` | `wasm32` target | Headless Chrome/Firefox DOM and localStorage persistence tests |
-| **Benchmarks** | `crates/shared/benches/serialization_benchmarks.rs` | Compiles (`--benches`) | Criterion benchmarks for state serialization performance |
+[TESTING.md](TESTING.md) lists every test layer (unit and property, app, API, browser, end-to-end, benchmarks), what each one proves and how to run it. CI runs all of them on every push and pull request (benchmarks are compiled there, not timed).
 
 ---
 

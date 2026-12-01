@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
+### Added
+- `include_api` prompt (asked when the Cloudflare configuration is kept, default yes): `crates/api`, a JSON API built with `axum` and served by the same Cloudflare Worker as the app, under `/api/*` only (`run_worker_first`, which also keeps the single-page fallback from answering API paths with `index.html`). `GET /api/health` and `POST /api/items/summary`, with RFC 9457 problem responses, a 512 KiB body limit, a 1,000-item limit, and `no-store` / `nosniff` headers. Request and response types are in `shared::api`. `wrangler dev` serves the release build and the API together locally.
+- End-to-end tests (`e2e/`, Playwright) run in CI against the release build under `wrangler dev`. They drive egui through its AccessKit tree the way screen readers do: startup without console errors, finding widgets by role and name, adding an item, navigation, axe WCAG 2 A/AA checks, and the API through the Workers runtime.
+- `TESTING.md`: the test layers, what each one proves, and how to run it.
+- Dependabot updates the end-to-end tooling (npm, grouped).
+
+### Fixed
+- spodeian-core v3.5.1: the web build crashed on startup ("time not implemented on this platform"), because `spodeian-ui`'s frame pacer called `std::time::Instant::now()`, which panics on wasm32. Found by the new end-to-end tests; no earlier test ran the release build in a browser.
+- Item checkboxes had no accessible name, so screen readers announced an unnamed checkbox. They are now named "Toggle completion for <title>".
+
 ## [0.3.0] - 2026-11-30
 
 The cargo-generate options are renamed (`include_desktop`, `include_mobile`); pass the new names with `-d`.

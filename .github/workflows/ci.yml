@@ -190,6 +190,9 @@ jobs:
         run: cargo clippy --workspace --exclude desktop --all-targets --all-features -- -D warnings
       - name: Clippy Linter (WASM)
         run: cargo clippy -p app -p shared -p web --target wasm32-unknown-unknown -- -D warnings
+      - name: Clippy Linter (API Worker, wasm32)
+        if: hashFiles('crates/api/Cargo.toml') != ''
+        run: cargo clippy -p api --target wasm32-unknown-unknown -- -D warnings
       - name: Check Rustdoc & Examples / Benches
         env:
           RUSTDOCFLAGS: "-D warnings"
@@ -241,9 +244,14 @@ jobs:
           path: target/llvm-cov/html
           retention-days: 14
 
+  # Every run tests both engines, so a failure always reproduces on the next run.
   test-wasm:
-    name: WASM Browser Tests (Market-Weighted)
+    name: WASM Browser Tests (${{ matrix.browser }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox]
     steps:
       - uses: actions/checkout@v7
       - name: Configure Private Git Auth (Optional)
@@ -267,24 +275,60 @@ jobs:
             cargo install wasm-bindgen-cli --version "$WB_VERSION" --locked --force
           fi
 
-      - name: Determine Browser by Market Share (96% Chrome / 4% Firefox)
-        id: select-browser
-        shell: bash
-        run: |
-          ROLL=$(( (RANDOM % 100) + 1 ))
-          echo "Market-share browser roll: $ROLL / 100"
-          if [ "$ROLL" -le 96 ]; then
-            echo "Selected: Headless Chromium / Chrome (96% tier)"
-            echo "browser=chrome" >> $GITHUB_OUTPUT
-            echo "CHROMEDRIVER=$CHROMEWEBDRIVER/chromedriver" >> $GITHUB_ENV
-          else
-            echo "Selected: Headless Firefox (4% tier)"
-            echo "browser=firefox" >> $GITHUB_OUTPUT
-            echo "GECKODRIVER=$GECKOWEBDRIVER/geckodriver" >> $GITHUB_ENV
-          fi
-
       - name: Run WebAssembly Browser Tests
-        shell: bash
         run: |
-          echo "Executing WASM tests with browser: ${{ steps.select-browser.outputs.browser }}"
+          if [ "${{ matrix.browser }}" = chrome ]; then
+            export CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver"
+          else
+            export GECKODRIVER="$GECKOWEBDRIVER/geckodriver"
+          fi
           WASM_BINDGEN_TEST_TIMEOUT=60 cargo test -p web --test wasm_tests --target wasm32-unknown-unknown
+
+  # End-to-end: a real browser against the release build (and API, when present), served by
+  # wrangler dev exactly as production serves it. See TESTING.md.
+  test-e2e:
+    name: End-to-End Tests (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure Private Git Auth (Optional)
+        env:
+          SPODEIAN_GIT_TOKEN: ${{ secrets.SPODEIAN_CORE_TOKEN || secrets.PRIVATE_READ_ACCESS || secrets.GH_PAT }}
+        run: |
+          if [ -n "$SPODEIAN_GIT_TOKEN" ]; then
+            echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
+            git config --global url."https://x-access-token:${SPODEIAN_GIT_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Trunk
+        run: |
+          mkdir -p ~/.cargo/bin
+          wget -qO- https://github.com/trunk-rs/trunk/releases/latest/download/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xzf - -C ~/.cargo/bin
+      - name: Build the web release
+        run: trunk build --release --public-url "/"
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Install end-to-end test dependencies
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run end-to-end tests
+        working-directory: e2e
+        run: |
+          # wrangler validates the Worker name; the template repo still has the placeholder.
+          if [ -f ../wrangler.toml ]; then sed -i "s/{{project-name}}/e2e-check/" ../wrangler.toml; fi
+          npx playwright test
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+          retention-days: 14
